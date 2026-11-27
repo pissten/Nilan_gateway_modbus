@@ -31,7 +31,7 @@ defines = []
 for secret in secrets:
     value = os.environ.get(secret)
     if value:
-        # Stringify the value for C++
-        defines.append((secret, f'"{value}"'))
+        # Stringify so PlatformIO keeps this as a C string (-DWIFI_SSID="...")
+        defines.append((secret, env.StringifyMacro(str(value))))
 
 env.Append(CPPDEFINES=defines)

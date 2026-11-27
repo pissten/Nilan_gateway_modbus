@@ -465,7 +465,18 @@ JsonObject HandleRequest(JsonDocument &doc) {
   return root;
 }
 
+bool mqttIsConfigured() {
+  if (mqttServer.length() == 0)
+    return false;
+  if (mqttServer.startsWith("SECRET_") || mqttServer.startsWith("YOUR_"))
+    return false;
+  return true;
+}
+
 void mqttReconnect() {
+  if (!mqttIsConfigured()) {
+    return;
+  }
   int numberRetries = 0;
   while (!mqttClient.connected() && numberRetries < 3) {
     if (mqttClient.connect(chipID, mqttUsername.c_str(), mqttPassword.c_str(),
@@ -766,26 +777,37 @@ void setup() {
   mqttClient.setCallback(mqttCallback);
 
   if (WiFi.status() == WL_CONNECTED) {
-    Serial.println("Connecting to MQTT...");
-#ifdef M5STACK
-    M5.Lcd.println("Connecting MQTT...");
-#endif
-    mqttReconnect();
     IPaddress = WiFi.localIP().toString();
-    Serial.println("MQTT Connected!");
+    if (mqttIsConfigured()) {
+      Serial.println("Connecting to MQTT...");
 #ifdef M5STACK
-    M5.Lcd.println("MQTT Connected!");
+      M5.Lcd.println("Connecting MQTT...");
+#endif
+      mqttReconnect();
+      Serial.println("MQTT Connected!");
+#ifdef M5STACK
+      M5.Lcd.println("MQTT Connected!");
+#endif
+      mqttClient.publish("ventilation/gateway/boot", String(millis()).c_str());
+      mqttClient.publish("ventilation/gateway/ip", IPaddress.c_str());
+    } else {
+      Serial.println("MQTT not configured - skipping");
+#ifdef M5STACK
+      M5.Lcd.println("MQTT: not set");
+#endif
+    }
+#ifdef M5STACK
     delay(1000);
     M5.Lcd.clear();
     M5.Lcd.setCursor(0, 0);
     M5.Lcd.println("Nilan Gateway");
     M5.Lcd.print("IP: ");
     M5.Lcd.println(IPaddress);
-    M5.Lcd.println("MQTT: Connected");
+    M5.Lcd.println(mqttIsConfigured() && mqttClient.connected()
+                       ? "MQTT: Connected"
+                       : "MQTT: not set");
     M5.Lcd.println("Modbus: Waiting...");
 #endif
-    mqttClient.publish("ventilation/gateway/boot", String(millis()).c_str());
-    mqttClient.publish("ventilation/gateway/ip", IPaddress.c_str());
   } else {
     Serial.println("Offline Mode (No WiFi) - Skipping MQTT");
     IPaddress = WiFi.softAPIP().toString();
@@ -847,7 +869,7 @@ void loop() {
     client.stop();
   }
 
-  if (WiFi.status() == WL_CONNECTED) {
+  if (WiFi.status() == WL_CONNECTED && mqttIsConfigured()) {
     if (!mqttClient.connected()) {
       mqttReconnect();
     }
